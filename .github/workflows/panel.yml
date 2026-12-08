@@ -19,9 +19,9 @@ jobs:
       - run: python3 generar.py
       - name: Publicar en la rama out
         run: |
-          mkdir out && cp panel.png out/ && cd out
+          mkdir out && cp panel.png minimo.png out/ && cd out
           git init -q -b out
           git config user.name panel
           git config user.email panel@users.noreply.github.com
-          git add panel.png && git commit -qm panel
+          git add panel.png minimo.png && git commit -qm panel
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" out

@@ -162,6 +162,38 @@ def dibujar(d, ahora, nota=""):
            font=f(14), fill=60)
     return img
 
+def minimo(d, ahora):
+    """Pantalla minimalista. Hora y bateria las pinta el Kindle en las mismas posiciones."""
+    img = Image.new("L", (600, 800), 255)
+    g = ImageDraw.Draw(img)
+    cen = lambda x, y, t, fu, c=0: g.text((x, y), t, font=fu, fill=c, anchor="ma")
+    cl = d.get("clima")
+    g.text((580, 44), (num_t(cl["current"]["temperature_2m"]) if cl else "s/d") + " °C",
+           font=f(48, True), fill=0, anchor="ra")
+    g.text((20, 142), f"{DIAS[ahora.weekday()]} {ahora.day} de {MESES[ahora.month-1]}", font=f(26), fill=0)
+    g.line((20, 190, 580, 190), fill=0, width=2)
+    if cl:
+        dia = cl["daily"]
+        for i, (fe, mn, mx) in enumerate(zip(dia["time"], dia["temperature_2m_min"], dia["temperature_2m_max"])):
+            x = 113 + i * 187
+            cen(x, 212, f"{fe[8:]}/{fe[5:7]}", f(22))
+            cen(x, 246, f"{round(mn)}° / {round(mx)}°", f(30, True))
+    g.line((20, 306, 580, 306), fill=0, width=2)
+    cen(300, 334, f"{MESES[ahora.month-1].upper()} {ahora.year}", f(32, True))
+    for i, n in enumerate("Lu Ma Mi Ju Vi Sá Do".split()):
+        cen(60 + i * 80, 400, n, f(24, True))
+    for fila, semana in enumerate(calendar.monthcalendar(ahora.year, ahora.month)):
+        y = 456 + fila * 56
+        for i, n in enumerate(semana):
+            if not n:
+                continue
+            x = 60 + i * 80
+            if n == ahora.day:
+                g.rectangle((x - 34, y - 10, x + 34, y + 40), fill=0)
+            cen(x, y, str(n), f(30, n == ahora.day), 255 if n == ahora.day else 0)
+    g.text((20, 778), f"Actualizado {ahora:%d/%m %H:%M} · Open-Meteo", font=f(14), fill=60)
+    return img
+
 def num_t(t):
     return f"{t:.1f}".replace(".", ",")
 
@@ -170,4 +202,6 @@ if __name__ == "__main__":
     if not d["clima"] and not any(d["acciones"].values()):
         sys.exit("Sin datos: no se publica, el Kindle conserva la imagen anterior.")
     print({k: bool(v) for k, v in d["acciones"].items()})
-    dibujar(d, datetime.now(TZ)).save("panel.png")
+    ahora = datetime.now(TZ)
+    dibujar(d, ahora).save("panel.png")
+    minimo(d, ahora).save("minimo.png")
