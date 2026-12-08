@@ -6,8 +6,8 @@ from zoneinfo import ZoneInfo
 from PIL import Image, ImageDraw, ImageFont
 
 TZ = ZoneInfo("America/Santiago")
-LUGAR, LAT, LON = "Santiago centro", -33.443, -70.654
-ACCIONES = ["BSANTANDER", "CHILE", "ENJOY", "LTM", "MALLPLAZA", "PARAUCO", "CFMITNIPSA"]
+LAT, LON = -33.443, -70.654  # Santiago centro
+ACCIONES = ["BSANTANDER", "CHILE", "LTM", "MALLPLAZA", "PARAUCO", "CFMITNIPSA"]
 MESES = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
 DIAS = "lunes martes miércoles jueves viernes sábado domingo".split()
 FUENTE = "/usr/share/fonts/truetype/dejavu/DejaVuSans%s.ttf"
@@ -109,8 +109,7 @@ def dibujar(d, ahora, nota=""):
 
     # Arriba a la izquierda queda libre (20,15)-(350,135): ahi el Kindle pinta la hora.
     cl = d.get("clima")
-    der(580, 18, LUGAR, f(22))
-    der(580, 52, (num_t(cl["current"]["temperature_2m"]) if cl else "s/d") + " °C", f(48, True))
+    der(580, 44, (num_t(cl["current"]["temperature_2m"]) if cl else "s/d") + " °C", f(48, True))
     g.text((20, 142), f"{DIAS[ahora.weekday()]} {ahora.day} de {MESES[ahora.month-1]}", font=f(26), fill=0)
     linea(182)
     if cl:
@@ -139,7 +138,7 @@ def dibujar(d, ahora, nota=""):
     der(420, 491, "Precio $", f(15))
     der(580, 491, "Var. día", f(15))
     for i, nemo in enumerate(ACCIONES):
-        y = 518 + i * 31
+        y = 520 + i * 37
         v = d["acciones"].get(nemo)
         g.text((20, y), nemo, font=f(22), fill=0)
         if not v:
