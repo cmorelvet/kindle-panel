@@ -6,6 +6,7 @@ from email.utils import parsedate_to_datetime
 import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
 from PIL import Image, ImageDraw, ImageFont
+import holidays
 
 TZ = ZoneInfo("America/Santiago")
 LAT, LON = -33.443, -70.654  # Santiago centro
@@ -165,6 +166,7 @@ def dibujar(d, ahora, nota=""):
     g.rectangle((424, 284, 580, 314 + (semanas - 1) * 27 + 24), fill=204)
     for i, n in enumerate("Lu Ma Mi Ju Vi Sá Do".split()):
         cen(60 + i * 80, 288, n, f(17, True))
+    feriados = holidays.country_holidays("CL", years=ahora.year)
     for fila, semana in enumerate(calendar.monthcalendar(ahora.year, ahora.month)):
         y = 314 + fila * 27
         for i, n in enumerate(semana):
@@ -173,6 +175,8 @@ def dibujar(d, ahora, nota=""):
             x = 60 + i * 80
             if n == ahora.day:
                 g.rectangle((x - 28, y - 3, x + 28, y + 23), fill=0)
+            elif i < 5 and ahora.replace(day=n).date() in feriados:
+                g.rectangle((x - 28, y - 3, x + 28, y + 23), fill=204)
             cen(x, y, str(n), f(19, n == ahora.day), 255 if n == ahora.day else 0)
     linea(480)
 
