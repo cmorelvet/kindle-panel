@@ -210,16 +210,16 @@ def minimo(d, ahora):
     g.text((580, 44), (num_t(cl["current"]["temperature_2m"]) if cl else "s/d") + " °C",
            font=f(48, True), fill=0, anchor="ra")
     g.text((20, 142), f"{DIAS[ahora.weekday()]} {ahora.day} de {MESES[ahora.month-1]}", font=f(26), fill=0)
-    g.line((20, 190, 580, 190), fill=0, width=2)
+    g.line((20, 182, 580, 182), fill=0, width=2)
     if cl:
         dia = cl["daily"]
         for i, (fe, mn, mx) in enumerate(zip(dia["time"], dia["temperature_2m_min"], dia["temperature_2m_max"])):
             x = 113 + i * 187
-            cen(x, 212, f"{fe[8:]}/{fe[5:7]}", f(22))
-            cen(x, 246, f"{round(mn)}° / {round(mx)}°", f(30, True))
-    g.line((20, 306, 580, 306), fill=0, width=2)
-    g.text((20, 320), "NOTICIAS INTERNACIONALES", font=f(19, True), fill=0)
-    y, fuente = 356, f(22)
+            cen(x, 191, f"{fe[8:]}/{fe[5:7]}", f(17))
+            cen(x, 213, f"{round(mn)}° / {round(mx)}°", f(23, True))
+    g.line((20, 248, 580, 248), fill=0, width=2)
+    g.text((20, 261), "NOTICIAS INTERNACIONALES", font=f(19, True), fill=0)
+    y, fuente = 297, f(22)
     for fecha, titulo in d.get("noticias") or []:
         lineas = partir(titulo, fuente, 482)
         alto = len(lineas) * 28
@@ -229,7 +229,7 @@ def minimo(d, ahora):
         g.text((20, y + 3), marca, font=f(17, True), fill=60)
         for i, linea in enumerate(lineas):
             g.text((94, y + i * 28), linea, font=fuente, fill=0)
-        y += alto + 16
+        y += alto + 13
     if not d.get("noticias"):
         g.text((20, y), "Sin titulares por ahora.", font=fuente, fill=0)
     g.text((20, 778), f"Actualizado {ahora:%d/%m %H:%M} · Euronews, Open-Meteo", font=f(14), fill=60)
