@@ -160,6 +160,9 @@ def dibujar(d, ahora, nota=""):
     linea(248)
 
     g.text((20, 257), f"{MESES[ahora.month-1].upper()} {ahora.year}", font=f(21, True), fill=0)
+    # Sabado y domingo con fondo gris (204 es uno de los 16 niveles de la tinta electronica).
+    semanas = len(calendar.monthcalendar(ahora.year, ahora.month))
+    g.rectangle((424, 284, 580, 314 + (semanas - 1) * 27 + 24), fill=204)
     for i, n in enumerate("Lu Ma Mi Ju Vi Sá Do".split()):
         cen(60 + i * 80, 288, n, f(17, True))
     for fila, semana in enumerate(calendar.monthcalendar(ahora.year, ahora.month)):
