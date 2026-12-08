@@ -1,5 +1,6 @@
 """Genera panel.png (600x800, gris 8 bits) para el Kindle Touch."""
 import calendar, json, sys, time, urllib.request
+from html.parser import HTMLParser
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from PIL import Image, ImageDraw, ImageFont
@@ -40,11 +41,45 @@ def accion(nemo):
         print("sin dato", nemo, e, file=sys.stderr)
         return None
 
+class Filas(HTMLParser):
+    """Junta las celdas de cada fila de las tablas."""
+    def __init__(self):
+        super().__init__()
+        self.filas, self.celda = [], None
+    def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self.filas.append([])
+        elif tag in ("td", "th"):
+            self.celda = ""
+    def handle_data(self, texto):
+        if self.celda is not None:
+            self.celda += texto
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self.celda is not None and self.filas:
+            self.filas[-1].append(self.celda.strip())
+            self.celda = None
+
+def uf_de_html(html, hoy):
+    """La tabla anual del SII tiene filas de 13 celdas: dia y los 12 meses."""
+    t = Filas()
+    t.feed(html)
+    for fila in t.filas:
+        if len(fila) == 13 and fila[0] == str(hoy.day):
+            valor = float(fila[hoy.month].replace(".", "").replace(",", "."))
+            if 10000 < valor < 1000000:
+                return valor
+    raise ValueError("no encontre la UF en la tabla")
+
 def uf(hoy):
-    """Valor de la UF de hoy segun mindicador.cl, o None. No usa valores de otro dia."""
-    d = bajar(f"https://mindicador.cl/api/uf/{hoy:%d-%m-%Y}")
+    """UF de hoy segun el SII, o None."""
+    url = f"https://www.sii.cl/valores_y_fechas/uf/uf{hoy.year}.htm"
     try:
-        return float(d["serie"][0]["valor"])
+        pet = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(pet, timeout=20) as r:
+            crudo = r.read()
+        v = uf_de_html(crudo.decode("utf-8", "replace"), hoy)
+        print("UF", v)
+        return v
     except Exception as e:
         print("sin UF", e, file=sys.stderr)
         return None
@@ -124,7 +159,7 @@ def dibujar(d, ahora, nota=""):
         clp = ca["rates"]["CLP"]
         partes += [f"USD ${num(clp)}", f"EUR ${num(clp / ca['rates']['EUR'])}"]
     g.text((20, 747), "    ".join(partes), font=f(19, True), fill=0)
-    g.text((20, 776), nota or f"Actualizado {ahora:%d/%m %H:%M} · Yahoo, Open-Meteo, mindicador, ER-API",
+    g.text((20, 776), nota or f"Actualizado {ahora:%d/%m %H:%M} · Yahoo, Open-Meteo, SII, ER-API",
            font=f(14), fill=60)
     return img
 
