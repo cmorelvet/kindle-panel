@@ -40,11 +40,21 @@ def accion(nemo):
         print("sin dato", nemo, e, file=sys.stderr)
         return None
 
+def uf(hoy):
+    """Valor de la UF de hoy segun mindicador.cl, o None. No usa valores de otro dia."""
+    d = bajar(f"https://mindicador.cl/api/uf/{hoy:%d-%m-%Y}")
+    try:
+        return float(d["serie"][0]["valor"])
+    except Exception as e:
+        print("sin UF", e, file=sys.stderr)
+        return None
+
 def datos():
     return {
         "clima": bajar(f"https://api.open-meteo.com/v1/forecast?latitude={LAT}&longitude={LON}"
                        "&current=temperature_2m&daily=temperature_2m_min,temperature_2m_max"
                        "&forecast_days=3&timezone=America%2FSantiago"),
+        "uf": uf(datetime.now(TZ)),
         "cambio": bajar("https://open.er-api.com/v6/latest/USD"),
         "acciones": {n: accion(n) for n in ACCIONES},
     }
@@ -107,11 +117,14 @@ def dibujar(d, ahora, nota=""):
         der(580, y, "s/d" if var is None else f"{var:+.2f}%".replace(".", ","), f(22))
     linea(740)
 
+    partes = ["UF " + ("s/d" if not d.get("uf") else
+              "$" + f"{d['uf']:,.2f}".replace(",", "_").replace(".", ",").replace("_", "."))]
     ca = d.get("cambio")
     if ca:
         clp = ca["rates"]["CLP"]
-        g.text((20, 747), f"USD ${num(clp)}    EUR ${num(clp / ca['rates']['EUR'])}", font=f(19, True), fill=0)
-    g.text((20, 776), nota or f"Actualizado {ahora:%d/%m %H:%M} · Yahoo, Open-Meteo, ExchangeRate-API",
+        partes += [f"USD ${num(clp)}", f"EUR ${num(clp / ca['rates']['EUR'])}"]
+    g.text((20, 747), "    ".join(partes), font=f(19, True), fill=0)
+    g.text((20, 776), nota or f"Actualizado {ahora:%d/%m %H:%M} · Yahoo, Open-Meteo, mindicador, ER-API",
            font=f(14), fill=60)
     return img
 
