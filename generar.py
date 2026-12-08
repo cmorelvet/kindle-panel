@@ -1,0 +1,126 @@
+"""Genera panel.png (600x800, gris 8 bits) para el Kindle Touch."""
+import calendar, json, sys, time, urllib.request
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from PIL import Image, ImageDraw, ImageFont
+
+TZ = ZoneInfo("America/Santiago")
+LUGAR, LAT, LON = "Santiago centro", -33.443, -70.654
+ACCIONES = ["BSANTANDER", "CHILE", "ENJOY", "LTM", "MALLPLAZA", "PARAUCO", "CFMITNIPSA"]
+MESES = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
+DIAS = "lunes martes miércoles jueves viernes sábado domingo".split()
+FUENTE = "/usr/share/fonts/truetype/dejavu/DejaVuSans%s.ttf"
+
+def f(t, negrita=False):
+    return ImageFont.truetype(FUENTE % ("-Bold" if negrita else ""), t)
+
+def bajar(url):
+    for intento in range(3):
+        try:
+            pet = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(pet, timeout=20) as r:
+                return json.load(r)
+        except Exception as e:
+            print("fallo", url, e, file=sys.stderr)
+            time.sleep(3 * (intento + 1))
+    return None
+
+def accion(nemo):
+    """(precio, variacion %, fecha del precio) o None."""
+    d = bajar(f"https://query1.finance.yahoo.com/v8/finance/chart/{nemo}.SN?range=1mo&interval=1d")
+    try:
+        res = d["chart"]["result"][0]
+        precio = res["meta"]["regularMarketPrice"]
+        dia = datetime.fromtimestamp(res["meta"]["regularMarketTime"], TZ).date()
+        previos = [c for t, c in zip(res["timestamp"], res["indicators"]["quote"][0]["close"])
+                   if c is not None and datetime.fromtimestamp(t, TZ).date() < dia]
+        var = (precio / previos[-1] - 1) * 100 if previos else None
+        return precio, var, dia
+    except Exception as e:
+        print("sin dato", nemo, e, file=sys.stderr)
+        return None
+
+def datos():
+    return {
+        "clima": bajar(f"https://api.open-meteo.com/v1/forecast?latitude={LAT}&longitude={LON}"
+                       "&current=temperature_2m&daily=temperature_2m_min,temperature_2m_max"
+                       "&forecast_days=3&timezone=America%2FSantiago"),
+        "cambio": bajar("https://open.er-api.com/v6/latest/USD"),
+        "acciones": {n: accion(n) for n in ACCIONES},
+    }
+
+def num(x):
+    dec = 2 if x < 1000 else 0
+    if x < 1:
+        dec = 3
+    return f"{x:,.{dec}f}".replace(",", "_").replace(".", ",").replace("_", ".")
+
+def dibujar(d, ahora, nota=""):
+    img = Image.new("L", (600, 800), 255)
+    g = ImageDraw.Draw(img)
+    der = lambda x, y, t, fu: g.text((x, y), t, font=fu, fill=0, anchor="ra")
+    cen = lambda x, y, t, fu, c=0: g.text((x, y), t, font=fu, fill=c, anchor="ma")
+    linea = lambda y: g.line((20, y, 580, y), fill=0, width=2)
+
+    # Arriba a la izquierda queda libre (20,15)-(350,135): ahi el Kindle pinta la hora.
+    cl = d.get("clima")
+    der(580, 18, LUGAR, f(22))
+    der(580, 52, (num_t(cl["current"]["temperature_2m"]) if cl else "s/d") + " °C", f(48, True))
+    g.text((20, 142), f"{DIAS[ahora.weekday()]} {ahora.day} de {MESES[ahora.month-1]}", font=f(26), fill=0)
+    linea(182)
+    if cl:
+        dia = cl["daily"]
+        for i, (fe, mn, mx) in enumerate(zip(dia["time"], dia["temperature_2m_min"], dia["temperature_2m_max"])):
+            x = 113 + i * 187
+            cen(x, 191, f"{fe[8:]}/{fe[5:7]}", f(17))
+            cen(x, 213, f"{round(mn)}° / {round(mx)}°", f(23, True))
+    linea(248)
+
+    g.text((20, 257), f"{MESES[ahora.month-1].upper()} {ahora.year}", font=f(21, True), fill=0)
+    for i, n in enumerate("Lu Ma Mi Ju Vi Sá Do".split()):
+        cen(60 + i * 80, 288, n, f(17, True))
+    for fila, semana in enumerate(calendar.monthcalendar(ahora.year, ahora.month)):
+        y = 314 + fila * 27
+        for i, n in enumerate(semana):
+            if not n:
+                continue
+            x = 60 + i * 80
+            if n == ahora.day:
+                g.rectangle((x - 28, y - 3, x + 28, y + 23), fill=0)
+            cen(x, y, str(n), f(19, n == ahora.day), 255 if n == ahora.day else 0)
+    linea(480)
+
+    g.text((20, 489), "ACCIONES", font=f(19, True), fill=0)
+    der(420, 491, "Precio $", f(15))
+    der(580, 491, "Var. día", f(15))
+    for i, nemo in enumerate(ACCIONES):
+        y = 518 + i * 31
+        v = d["acciones"].get(nemo)
+        g.text((20, y), nemo, font=f(22), fill=0)
+        if not v:
+            der(420, y, "s/d", f(22))
+            continue
+        precio, var, fecha = v
+        if fecha != ahora.date():
+            g.text((215, y + 5), f"al {fecha:%d/%m}", font=f(14), fill=80)
+        der(420, y, num(precio), f(22, True))
+        der(580, y, "s/d" if var is None else f"{var:+.2f}%".replace(".", ","), f(22))
+    linea(740)
+
+    ca = d.get("cambio")
+    if ca:
+        clp = ca["rates"]["CLP"]
+        g.text((20, 747), f"USD ${num(clp)}    EUR ${num(clp / ca['rates']['EUR'])}", font=f(19, True), fill=0)
+    g.text((20, 776), nota or f"Actualizado {ahora:%d/%m %H:%M} · Yahoo, Open-Meteo, ExchangeRate-API",
+           font=f(14), fill=60)
+    return img
+
+def num_t(t):
+    return f"{t:.1f}".replace(".", ",")
+
+if __name__ == "__main__":
+    d = datos()
+    if not d["clima"] and not any(d["acciones"].values()):
+        sys.exit("Sin datos: no se publica, el Kindle conserva la imagen anterior.")
+    print({k: bool(v) for k, v in d["acciones"].items()})
+    dibujar(d, datetime.now(TZ)).save("panel.png")
