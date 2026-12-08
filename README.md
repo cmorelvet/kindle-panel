@@ -1,2 +1,2 @@
 # kindle-panel
-Genera cada 15 minutos la imagen del panel y la publica en la rama `out`.
+Genera las imagenes del panel y las publica en la rama `out`. La actualizacion la dispara cron-job.org (lunes a viernes).

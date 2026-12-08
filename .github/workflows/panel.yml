@@ -1,7 +1,6 @@
 name: panel
 on:
-  schedule:
-    - cron: "7,22,37,52 * * * *"
+  # El horario (lun-vie) lo fija cron-job.org mediante workflow_dispatch.
   workflow_dispatch:
   push:
     branches: [main]
