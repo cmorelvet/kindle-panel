@@ -2,6 +2,8 @@
 import calendar, json, sys, time, urllib.request
 from html.parser import HTMLParser
 from datetime import datetime
+from email.utils import parsedate_to_datetime
+import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
 from PIL import Image, ImageDraw, ImageFont
 
@@ -84,11 +86,48 @@ def uf(hoy):
         print("sin UF", e, file=sys.stderr)
         return None
 
+def titulares_de_xml(xml):
+    """[(fecha, titulo)] de un RSS, del mas nuevo al mas antiguo."""
+    lista = []
+    for item in ET.fromstring(xml).iter("item"):
+        titulo = " ".join((item.findtext("title") or "").split())
+        fecha = item.findtext("pubDate")
+        if titulo and fecha:
+            lista.append((parsedate_to_datetime(fecha).astimezone(TZ), titulo))
+    return sorted(lista, reverse=True)
+
+def titulares():
+    try:
+        pet = urllib.request.Request("https://es.euronews.com/rss", headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(pet, timeout=20) as r:
+            lista = titulares_de_xml(r.read())
+        print("titulares", len(lista))
+        return lista
+    except Exception as e:
+        print("sin titulares", e, file=sys.stderr)
+        return []
+
+def partir(texto, fuente, ancho, maximo=3):
+    lineas = [""]
+    for palabra in texto.split():
+        prueba = (lineas[-1] + " " + palabra).strip()
+        if fuente.getlength(prueba) <= ancho or not lineas[-1]:
+            lineas[-1] = prueba
+        else:
+            lineas.append(palabra)
+    if len(lineas) > maximo:
+        lineas = lineas[:maximo]
+        while fuente.getlength(lineas[-1] + "…") > ancho and " " in lineas[-1]:
+            lineas[-1] = lineas[-1].rsplit(" ", 1)[0]
+        lineas[-1] += "…"
+    return lineas
+
 def datos():
     return {
         "clima": bajar(f"https://api.open-meteo.com/v1/forecast?latitude={LAT}&longitude={LON}"
                        "&current=temperature_2m&daily=temperature_2m_min,temperature_2m_max"
                        "&forecast_days=3&timezone=America%2FSantiago"),
+        "noticias": titulares(),
         "uf": uf(datetime.now(TZ)),
         "cambio": bajar("https://open.er-api.com/v6/latest/USD"),
         "acciones": {n: accion(n) for n in ACCIONES},
@@ -179,19 +218,21 @@ def minimo(d, ahora):
             cen(x, 212, f"{fe[8:]}/{fe[5:7]}", f(22))
             cen(x, 246, f"{round(mn)}° / {round(mx)}°", f(30, True))
     g.line((20, 306, 580, 306), fill=0, width=2)
-    cen(300, 334, f"{MESES[ahora.month-1].upper()} {ahora.year}", f(32, True))
-    for i, n in enumerate("Lu Ma Mi Ju Vi Sá Do".split()):
-        cen(60 + i * 80, 400, n, f(24, True))
-    for fila, semana in enumerate(calendar.monthcalendar(ahora.year, ahora.month)):
-        y = 456 + fila * 56
-        for i, n in enumerate(semana):
-            if not n:
-                continue
-            x = 60 + i * 80
-            if n == ahora.day:
-                g.rectangle((x - 34, y - 10, x + 34, y + 40), fill=0)
-            cen(x, y, str(n), f(30, n == ahora.day), 255 if n == ahora.day else 0)
-    g.text((20, 778), f"Actualizado {ahora:%d/%m %H:%M} · Open-Meteo", font=f(14), fill=60)
+    g.text((20, 320), "NOTICIAS INTERNACIONALES", font=f(19, True), fill=0)
+    y, fuente = 356, f(22)
+    for fecha, titulo in d.get("noticias") or []:
+        lineas = partir(titulo, fuente, 482)
+        alto = len(lineas) * 28
+        if y + alto > 766:
+            break
+        marca = f"{fecha:%H:%M}" if fecha.date() == ahora.date() else f"{fecha:%d/%m}"
+        g.text((20, y + 3), marca, font=f(17, True), fill=60)
+        for i, linea in enumerate(lineas):
+            g.text((94, y + i * 28), linea, font=fuente, fill=0)
+        y += alto + 16
+    if not d.get("noticias"):
+        g.text((20, y), "Sin titulares por ahora.", font=fuente, fill=0)
+    g.text((20, 778), f"Actualizado {ahora:%d/%m %H:%M} · Euronews, Open-Meteo", font=f(14), fill=60)
     return img
 
 def num_t(t):
