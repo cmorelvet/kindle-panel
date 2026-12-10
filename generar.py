@@ -1,5 +1,5 @@
-"""Genera panel.png (600x800, gris 8 bits) para el Kindle Touch."""
-import calendar, json, sys, time, urllib.request
+"""Genera panel.png, minimo.png y reloj.png (600x800, gris 8 bits) para el Kindle Touch."""
+import calendar, json, math, sys, time, urllib.request
 from html.parser import HTMLParser
 from datetime import datetime
 from email.utils import parsedate_to_datetime
@@ -126,7 +126,7 @@ def partir(texto, fuente, ancho, maximo=3):
 def datos():
     return {
         "clima": bajar(f"https://api.open-meteo.com/v1/forecast?latitude={LAT}&longitude={LON}"
-                       "&current=temperature_2m&daily=temperature_2m_min,temperature_2m_max"
+                       "&current=temperature_2m,weather_code,is_day&daily=temperature_2m_min,temperature_2m_max"
                        "&forecast_days=3&timezone=America%2FSantiago"),
         "noticias": titulares(),
         "uf": uf(datetime.now(TZ)),
@@ -242,6 +242,109 @@ def minimo(d, ahora):
     g.text((20, 778), f"Actualizado {ahora:%d/%m %H:%M} · Euronews, Open-Meteo", font=f(14), fill=60)
     return img
 
+def estado(codigo):
+    """(icono, texto) para un codigo de tiempo de Open-Meteo."""
+    for codigos, icono, texto in (
+            ((0,), "sol", "Despejado"), ((1,), "sol", "Mayormente despejado"),
+            ((2,), "parcial", "Parcial nublado"), ((3,), "nube", "Nublado"),
+            ((45, 48), "niebla", "Niebla"), ((51, 53, 55, 56, 57), "lluvia", "Llovizna"),
+            ((61, 63, 65, 66, 67), "lluvia", "Lluvia"), ((80, 81, 82), "lluvia", "Chubascos"),
+            ((71, 73, 75, 77, 85, 86), "nieve", "Nieve"), ((95, 96, 99), "tormenta", "Tormenta")):
+        if codigo in codigos:
+            return icono, texto
+    return None, ""
+
+def icono(g, x, y, tipo, de_dia):
+    """Dibuja el icono del tiempo centrado en (x, y), en unos 90x90 px."""
+    def astro(cx, cy, r):
+        if not de_dia:
+            g.ellipse((cx - r, cy - r, cx + r, cy + r), fill=0)
+            g.ellipse((cx - r * .3, cy - r * 1.3, cx + r * 1.7, cy + r * .7), fill=255)
+            return
+        g.ellipse((cx - r, cy - r, cx + r, cy + r), outline=0, width=5)
+        for k in range(8):
+            a = k * math.pi / 4
+            g.line((cx + r * 1.4 * math.cos(a), cy + r * 1.4 * math.sin(a),
+                    cx + r * 1.95 * math.cos(a), cy + r * 1.95 * math.sin(a)), fill=0, width=5)
+
+    def nube(cx, cy):
+        formas = ((-42, -4, -6, 28), (-24, -26, 20, 20), (2, -12, 42, 28))
+        for borde, color in ((5, 0), (0, 255)):
+            for x0, y0, x1, y1 in formas:
+                g.ellipse((cx + x0 - borde, cy + y0 - borde, cx + x1 + borde, cy + y1 + borde), fill=color)
+            g.rectangle((cx - 24, cy + 4 - borde, cx + 22, cy + 28 + borde), fill=color)
+
+    if tipo == "sol":
+        astro(x, y, 22)
+    elif tipo == "parcial":
+        astro(x + 14, y - 16, 16)
+        nube(x - 4, y + 8)
+    elif tipo == "nube":
+        nube(x, y)
+    elif tipo == "niebla":
+        for k in range(4):
+            g.line((x - 40, y - 24 + k * 16, x + 40, y - 24 + k * 16), fill=0, width=6)
+    elif tipo:
+        nube(x, y - 12)
+        for k in (-22, 0, 22):
+            if tipo == "lluvia":
+                g.line((x + k + 5, y + 25, x + k - 5, y + 43), fill=0, width=5)
+            elif tipo == "nieve":
+                g.ellipse((x + k - 5, y + 29, x + k + 5, y + 39), fill=0)
+        if tipo == "tormenta":
+            g.polygon(((x + 4, y + 18), (x - 14, y + 34), (x - 2, y + 34), (x - 8, y + 48),
+                       (x + 14, y + 28), (x + 2, y + 28)), fill=0)
+
+def reloj(d, ahora):
+    """Hora grande, clima y mes. El Kindle pinta la hora (20,12)-(580,212),
+    la bateria (401,762) y el aviso sin red (430,432): esas zonas quedan libres."""
+    img = Image.new("L", (600, 800), 255)
+    g = ImageDraw.Draw(img)
+    gris = 221
+    cen = lambda x, y, t, fu, c=0, a="ma": g.text((x, y), t, font=fu, fill=c, anchor=a)
+    linea = lambda y: g.line((20, y, 580, y), fill=0, width=2)
+    cen(300, 216, f"{DIAS[ahora.weekday()]} {ahora.day} de {MESES[ahora.month-1]}", f(30))
+    linea(270)
+
+    cl = d.get("clima")
+    if cl:
+        actual, dia = cl["current"], cl["daily"]
+        tipo, texto = estado(actual.get("weather_code"))
+        icono(g, 70, 335, tipo, actual.get("is_day", 1))
+        g.text((135, 290), num_t(actual["temperature_2m"]) + "°", font=f(66, True), fill=0)
+        g.text((137, 372), texto, font=f(24 if len(texto) < 17 else 18), fill=0)
+        for i, (fe, mn, mx) in enumerate(zip(dia["time"], dia["temperature_2m_min"], dia["temperature_2m_max"])):
+            y = 297 + i * 34
+            fecha = datetime.fromisoformat(fe).date()
+            nombre = "Hoy" if fecha == ahora.date() else DIAS[fecha.weekday()][:3].capitalize()
+            g.text((385, y), nombre, font=f(22, i == 0), fill=0)
+            g.text((580, y), f"{round(mn)}° / {round(mx)}°", font=f(22, i == 0), fill=0, anchor="ra")
+    else:
+        g.text((20, 310), "Sin datos del tiempo.", font=f(24), fill=0)
+    linea(412)
+
+    g.text((20, 428), f"{MESES[ahora.month-1].upper()} {ahora.year}", font=f(26, True), fill=0)
+    for i, n in enumerate("Lu Ma Mi Ju Vi Sá Do".split()):
+        cen(60 + i * 80, 474, n, f(20, True))
+    feriados = holidays.country_holidays("CL", years=ahora.year)
+    semanas = calendar.monthcalendar(ahora.year, ahora.month)
+    paso = min(52, 260 // len(semanas))
+    g.rectangle((424, 504, 580, 504 + paso * len(semanas) - 1), fill=gris)
+    for fila, semana in enumerate(semanas):
+        for i, n in enumerate(semana):
+            if not n:
+                continue
+            x, y = 60 + i * 80, 504 + fila * paso + paso // 2
+            caja = (x - 34, y - paso // 2 + 3, x + 34, y + paso // 2 - 3)
+            es_hoy = n == ahora.day
+            if es_hoy:
+                g.rectangle(caja, fill=0)
+            elif i < 5 and ahora.replace(day=n).date() in feriados:
+                g.rectangle(caja, fill=gris)
+            cen(x, y, str(n), f(27, es_hoy), 255 if es_hoy else 0, "mm")
+    g.text((20, 770), f"Actualizado {ahora:%d/%m %H:%M} · Open-Meteo", font=f(14), fill=60)
+    return img
+
 def num_t(t):
     return f"{t:.1f}".replace(".", ",")
 
@@ -253,3 +356,4 @@ if __name__ == "__main__":
     ahora = datetime.now(TZ)
     dibujar(d, ahora).save("panel.png")
     minimo(d, ahora).save("minimo.png")
+    reloj(d, ahora).save("reloj.png")
